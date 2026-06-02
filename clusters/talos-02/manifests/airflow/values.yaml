@@ -109,20 +109,6 @@ airflowLocalSettings: |
 
   FileTaskHandler._read_from_logs_server = _read_from_logs_server_local_fallback
 
-migrateDatabaseJob:
-  enabled: true
-  useHelmHooks: false
-  ttlSecondsAfterFinished: 300
-  serviceAccount:
-    annotations:
-      argocd.argoproj.io/sync-wave: "-7"
-  jobAnnotations:
-    # Avant les Deployments (wave 0) : sinon ArgoCD n’applique jamais le Job (pods bloqués sur wait-for-airflow-migrations).
-    argocd.argoproj.io/sync-wave: "-5"
-
-# Ne pas définir webserver.defaultUser : le chart y lie createUserJob.enabled (déprécié).
-# L’admin est créé par createUserJob ci-dessous (mot de passe Doppler).
-
 apiServer:
   enabled: true
   resources:
@@ -133,35 +119,11 @@ apiServer:
       memory: 1Gi
 
 createUserJob:
-  enabled: true
   useHelmHooks: false
-  ttlSecondsAfterFinished: 300
-  serviceAccount:
-    annotations:
-      argocd.argoproj.io/sync-wave: "4"
-  jobAnnotations:
-    argocd.argoproj.io/sync-wave: "5"
-  extraVolumes:
-    - name: airflow-credentials
-      secret:
-        secretName: airflow-credentials
-  extraVolumeMounts:
-    - name: airflow-credentials
-      mountPath: /etc/airflow/credentials
-      readOnly: true
-  args:
-    - bash
-    - -c
-    - |
-      set -euo pipefail
-      PASS="$(tr -d '\n' < /etc/airflow/credentials/admin-password)"
-      if airflow users list 2>/dev/null | grep -qw admin; then
-        airflow users reset-password -u admin -p "${PASS}"
-      else
-        airflow users create \
-          -r Admin -u admin -e admin@alexetnico.com \
-          -f admin -l user -p "${PASS}"
-      fi
+  applyCustomEnv: false
+migrateDatabaseJob:
+  useHelmHooks: false
+  applyCustomEnv: false
 
 workers:
   celery:
