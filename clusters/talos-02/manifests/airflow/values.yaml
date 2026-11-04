@@ -25,6 +25,8 @@ x-custom-code-env: &customCodeEnv
   name: PYTHONPATH
   value: "/opt/airflow/custom_code/repo"
 
+# Un seul écrivain sur le PVC partagé (dag-processor) : plusieurs git-sync sur le même
+# root se corrompent mutuellement. Les autres pods montent le PVC en lecture seule.
 x-git-sync-custom-code: &gitSyncCustomCode
   name: git-sync-custom-code
   image: registry.k8s.io/git-sync/git-sync:v4.4.2
@@ -49,7 +51,7 @@ x-git-sync-custom-code: &gitSyncCustomCode
     - name: GITSYNC_PERIOD
       value: 30s
     - name: GITSYNC_MAX_FAILURES
-      value: "0"
+      value: "5"
     - name: GITSYNC_HTTP_BIND
       value: :8080
   volumeMounts:
@@ -128,12 +130,42 @@ apiServer:
     limits:
       memory: 1Gi
 
+# Jobs gérés comme ressources ArgoCD normales (pas de hooks Helm, SkipHooks sans effet).
+# TTL désactivé : sinon le Job supprimé après 300 s passe en « Missing » et selfHeal
+# le recrée en boucle. Force+Replace : le spec.template étant immuable, ArgoCD
+# supprime/recrée le Job quand il change (montée de version → migrations relancées).
 createUserJob:
   useHelmHooks: false
   applyCustomEnv: false
+  ttlSecondsAfterFinished: ~
+  jobAnnotations:
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
+  # Mot de passe admin depuis Doppler (sinon le chart utilise admin/admin).
+  # `airflow users create` ne touche pas un user existant : reset-password le resynchronise.
+  env:
+    - name: AIRFLOW_ADMIN_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: airflow-credentials
+          key: admin-password
+  args:
+    - bash
+    - -c
+    - |
+      set -euo pipefail
+      if airflow users list 2>/dev/null | grep -qw admin; then
+        airflow users reset-password -u admin -p "${AIRFLOW_ADMIN_PASSWORD}"
+      else
+        airflow users create \
+          -r Admin -u admin -e admin@alexetnico.com \
+          -f admin -l user -p "${AIRFLOW_ADMIN_PASSWORD}"
+      fi
 migrateDatabaseJob:
   useHelmHooks: false
   applyCustomEnv: false
+  ttlSecondsAfterFinished: ~
+  jobAnnotations:
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
 
 workers:
   celery:
@@ -164,8 +196,6 @@ scheduler:
     - *customCodeMount
   env:
     - *customCodeEnv
-  extraContainers:
-    - *gitSyncCustomCode
 
 dagProcessor:
   extraVolumes:
@@ -191,8 +221,6 @@ triggerer:
     - *customCodeMount
   env:
     - *customCodeEnv
-  extraContainers:
-    - *gitSyncCustomCode
 
 dags:
   persistence:
@@ -209,6 +237,7 @@ dags:
     subPath: dags
     depth: 1
     period: 30s
+    maxFailures: 5
 
 logs:
   persistence:

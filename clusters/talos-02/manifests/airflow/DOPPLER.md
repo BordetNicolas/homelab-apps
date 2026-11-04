@@ -62,13 +62,13 @@ kubectl -n airflow get secret airflow-credentials \
 
 L’Application ArgoCD utilise `SkipHooks=true` (hooks Helm `pre-install` du chart, ex. `airflow-broker-url`) pour éviter les sync bloquées.
 
-Les jobs Helm utilisent des **sync-waves ArgoCD** (pas des hooks PreSync) :
-- wave **-7** : ServiceAccount migration
-- wave **-5** : `airflow-run-airflow-migrations`
-- wave **0** : PostgreSQL, Deployments, etc.
-- wave **5** : `airflow-create-user`
+Les jobs `airflow-run-airflow-migrations` et `airflow-create-user` ne sont pas des hooks (`useHelmHooks: false`) : SkipHooks ne les concerne pas. Leur TTL est désactivé (`ttlSecondsAfterFinished: ~`) — sinon le Job supprimé après coup passe en `Missing` et selfHeal le relance en boucle. L’annotation `argocd.argoproj.io/sync-options: Force=true,Replace=true` fait supprimer/recréer le Job quand son spec change (ex. montée de version).
 
-Ne pas mettre les jobs en wave 10+ : ArgoCD attend que le wave 0 soit Healthy, mais les pods restent bloqués sur `wait-for-airflow-migrations` tant que la DB n’est pas migrée.
+Pas de sync-wave sur les jobs : tout est appliqué en wave 0 avec PostgreSQL. Les pods Airflow attendent la migration (`wait-for-airflow-migrations`) et `airflow-create-user` réessaie (`restartPolicy: OnFailure`) jusqu’à ce que la DB soit prête.
+
+Ne pas mettre les jobs dans une wave **postérieure** à 0 : ArgoCD attend que le wave 0 soit Healthy, or les pods restent bloqués sur `wait-for-airflow-migrations` tant que la DB n’est pas migrée. Une wave **antérieure** bloquerait aussi : la migration ne peut pas aboutir avant PostgreSQL (wave 0).
+
+`airflow-create-user` crée l’admin ou resynchronise son mot de passe avec `admin-password` (Doppler) à chaque exécution.
 
 **Important** : ne pas définir `webserver.defaultUser` dans `values.yaml` — le chart y lie `createUserJob.enabled` ; sans `enabled: true` explicite, le job admin ne part pas.
 
@@ -90,8 +90,8 @@ Après modification du repo GitHub, les DAGs apparaissent dans l’UI sous ~30 s
 Source : [BordetNicolas/AirflowCustom — dossier `operators/`](https://github.com/BordetNicolas/AirflowCustom/tree/main/operators) (repo public, branche `main`).
 
 - PVC partagé `airflow-custom-code` (déployé par `airflow-doppler`)
-- git-sync sur scheduler / dag-processor / triggerer → `/opt/airflow/custom_code/repo`
-- `PYTHONPATH` inclut ce chemin ; les pods **worker** Kubernetes montent le même PVC (lecture seule) pour exécuter les tâches
+- git-sync **uniquement sur le dag-processor** (seul écrivain du PVC) → `/opt/airflow/custom_code/repo` ; plusieurs git-sync sur le même root se corrompent mutuellement
+- `PYTHONPATH` inclut ce chemin ; scheduler, triggerer et pods **worker** Kubernetes montent le même PVC en lecture seule
 
 Import dans un DAG : `from operators.hello_operator import HelloOperator` (voir `hello_operator_custom.py` dans le repo DAGs).
 
