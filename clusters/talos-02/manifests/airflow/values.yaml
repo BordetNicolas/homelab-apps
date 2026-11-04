@@ -80,6 +80,16 @@ postgresql:
     existingSecret: airflow-credentials
     secretKeys:
       userPasswordKey: postgres-password
+  primary:
+    persistence:
+      # Longhorn recurring jobs (TalosGitOps gitops/longhorn/recurringjobs.yaml): daily backup
+      # to MinIO + default group (snapshot-cleanup, filesystem-trim).
+      # volumeClaimTemplate is immutable: after a change, delete the StatefulSet with
+      # --cascade=orphan and let ArgoCD recreate it.
+      labels:
+        recurring-job.longhorn.io/source: enabled
+        recurring-job-group.longhorn.io/backup: enabled
+        recurring-job-group.longhorn.io/default: enabled
 
 config:
   core:
