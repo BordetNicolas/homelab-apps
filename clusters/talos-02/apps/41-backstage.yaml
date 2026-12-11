@@ -5,6 +5,8 @@ metadata:
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: "0"
+    # Let the API server normalize StatefulSet volumeClaimTemplates defaults.
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
 spec:
   project: workloads
   sources:
