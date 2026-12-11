@@ -26,3 +26,11 @@ Voir `clusters/talos-02/apps/10-whoami.yaml` et les manifests associés.
 ## Airflow (talos-02)
 
 Checklist cluster vierge : [`clusters/talos-02/manifests/airflow/DOPPLER.md`](clusters/talos-02/manifests/airflow/DOPPLER.md).
+
+## Backstage (talos-02)
+
+Portail Backstage 1.57.0 déployé avec le chart officiel 2.12.0, PostgreSQL/Longhorn, GitHub OAuth et découverte du catalogue `BordetNicolas`.
+
+- Application personnalisée : [`backstage/`](backstage/)
+- Déploiement et secrets : [`clusters/talos-02/manifests/backstage/DOPPLER.md`](clusters/talos-02/manifests/backstage/DOPPLER.md)
+- Build GHCR : workflow `Build Backstage image`

@@ -1,0 +1,117 @@
+name: Build Backstage image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - backstage/**
+      - .github/workflows/backstage.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: backstage-image
+  cancel-in-progress: true
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    env:
+      CI: true
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.15.0
+
+      - name: Enable Yarn
+        run: corepack enable
+
+      - name: Install dependencies
+        working-directory: backstage
+        run: yarn install --immutable
+
+      - name: Check configuration and types
+        working-directory: backstage
+        env:
+          AUTH_GITHUB_CLIENT_ID: ci-only
+          AUTH_GITHUB_CLIENT_SECRET: ci-only
+          GITHUB_TOKEN: ci-only
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: "5432"
+          POSTGRES_USER: backstage
+          POSTGRES_PASSWORD: ci-only
+        run: |
+          yarn backstage-cli config:check --lax --strict --config app-config.yaml --config app-config.production.yaml
+          yarn prettier:check
+          yarn tsc
+          yarn test
+
+      - name: Build backend bundle
+        working-directory: backstage
+        run: yarn build:backend
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/bordetnicolas/homelab-apps
+          tags: |
+            type=raw,value=backstage-1.57.0
+            type=raw,value=backstage-${{ github.sha }}
+
+      - name: Build and push GHCR image
+        uses: docker/build-push-action@v6
+        with:
+          context: backstage
+          file: backstage/packages/backend/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=backstage
+          cache-to: type=gha,scope=backstage,mode=max
+
+      - name: Point GitOps to the immutable image tag
+        env:
+          IMAGE_TAG: backstage-${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import re
+
+          path = Path('clusters/talos-02/manifests/backstage/values.yaml')
+          content = path.read_text()
+          updated, count = re.subn(
+              r'(?m)^    tag: backstage-.*$',
+              f"    tag: {os.environ['IMAGE_TAG']}",
+              content,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit('Backstage image tag not found in values.yaml')
+          path.write_text(updated)
+          PY
+
+          if git diff --quiet -- clusters/talos-02/manifests/backstage/values.yaml; then
+            echo "GitOps already uses ${IMAGE_TAG}"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add clusters/talos-02/manifests/backstage/values.yaml
+          git commit -m "chore(backstage): deploy ${IMAGE_TAG}"
+          git push origin HEAD:main

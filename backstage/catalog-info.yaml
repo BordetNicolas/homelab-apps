@@ -1,0 +1,11 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: backstage
+  description: Homelab internal developer portal.
+  annotations:
+    github.com/project-slug: BordetNicolas/homelab-apps
+spec:
+  type: website
+  owner: group:default/homelab-admins
+  lifecycle: production

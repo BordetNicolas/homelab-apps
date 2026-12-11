@@ -1,0 +1,21 @@
+---
+apiVersion: backstage.io/v1alpha1
+kind: User
+metadata:
+  name: bordetnicolas
+  annotations:
+    # Immutable GitHub node ID, used by userIdMatchingUserEntityAnnotation.
+    github.com/user-id: U_kgDODJbyMw
+spec:
+  profile:
+    displayName: BordetNicolas
+  memberOf: [homelab-admins]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: homelab-admins
+  description: Administrators of the homelab developer portal.
+spec:
+  type: team
+  children: []
