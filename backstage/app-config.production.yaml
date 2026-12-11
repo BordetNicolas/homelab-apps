@@ -4,7 +4,6 @@ app:
 
 backend:
   baseUrl: http://localhost:7007
-  listen: ':7007'
   database:
     client: pg
     connection:
