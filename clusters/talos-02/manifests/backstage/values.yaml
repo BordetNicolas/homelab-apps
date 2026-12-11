@@ -3,7 +3,7 @@ backstage:
   image:
     registry: ghcr.io
     repository: bordetnicolas/homelab-apps
-    tag: backstage-1.57.0
+    tag: backstage-4fb526402b7ac90ea77b95041f9fa17c889fd0bb
     pullPolicy: IfNotPresent
 
   # Load the baked application configuration, then the cluster-specific values below.
