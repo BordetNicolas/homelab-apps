@@ -24,6 +24,8 @@ auth:
             - resolver: userIdMatchingUserEntityAnnotation
 
 catalog:
+  # Git reste la seule source de vérité : pas d'enregistrement manuel via l'UI.
+  readonly: true
   locations:
     - type: file
       target: ./catalog-info.yaml
@@ -33,6 +35,8 @@ catalog:
       target: ./examples/org.yaml
       rules:
         - allow: [User, Group]
+    - type: url
+      target: https://github.com/BordetNicolas/homelab-apps/blob/main/backstage/catalog/root.yaml
   providers:
     github:
       bordetNicolas:
@@ -49,3 +53,7 @@ catalog:
 techdocs:
   generator:
     runIn: local
+  publisher:
+    type: local
+    local:
+      publishDirectory: /techdocs

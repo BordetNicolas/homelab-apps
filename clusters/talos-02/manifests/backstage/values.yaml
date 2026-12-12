@@ -38,9 +38,14 @@ backstage:
     capabilities:
       drop: [ALL]
 
-  # Only the GitHub credentials are injected here. PostgreSQL credentials are
-  # wired separately by the chart; the admin password stays out of this pod.
+  # Backend and GitHub credentials are injected here. PostgreSQL credentials
+  # are wired separately by the chart; the admin password stays out of this pod.
   extraEnvVars:
+    - name: BACKEND_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: backstage-credentials
+          key: BACKEND_SECRET
     - name: GITHUB_TOKEN
       valueFrom:
         secretKeyRef:
@@ -57,6 +62,15 @@ backstage:
           name: backstage-credentials
           key: AUTH_GITHUB_CLIENT_SECRET
 
+  extraVolumes:
+    - name: techdocs
+      persistentVolumeClaim:
+        claimName: backstage-techdocs
+
+  extraVolumeMounts:
+    - name: techdocs
+      mountPath: /techdocs
+
   appConfig:
     app:
       title: Homelab Backstage
@@ -64,6 +78,9 @@ backstage:
     organization:
       name: BordetNicolas
     backend:
+      auth:
+        keys:
+          - secret: ${BACKEND_SECRET}
       baseUrl: https://backstage-qa.alexetnico.com
       cors:
         origin: https://backstage-qa.alexetnico.com
@@ -78,6 +95,7 @@ postgresql:
     database: backstage
     existingSecret: backstage-credentials
     secretKeys:
+      adminPasswordKey: admin-password
       userPasswordKey: POSTGRES_PASSWORD
   primary:
     resources:

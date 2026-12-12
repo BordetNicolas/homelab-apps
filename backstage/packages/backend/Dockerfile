@@ -17,13 +17,18 @@
 
 FROM node:24-trixie-slim
 
-# Install sqlite3 dependencies. You can skip this if you don't use sqlite3 in the image,
-# in which case you should also move better-sqlite3 to "devDependencies" in package.json.
+# Install sqlite3 dependencies and the local TechDocs generator.
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && \
-    apt-get install -y --no-install-recommends libsqlite3-dev && \
+    apt-get install -y --no-install-recommends libsqlite3-dev python3 python3-venv && \
     rm -rf /var/lib/apt/lists/*
+
+ENV VIRTUAL_ENV=/opt/techdocs
+ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
+
+RUN python3 -m venv "${VIRTUAL_ENV}" && \
+    pip install --no-cache-dir mkdocs-techdocs-core==2.0.0
 
 # From here on we use the least-privileged `node` user to run the backend.
 USER node

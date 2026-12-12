@@ -20,6 +20,7 @@ Projet **`k8s-talos-pve1`**, config **`prd`** :
 
 | Variable Doppler | Clé du Secret Kubernetes | Contenu |
 |---|---|---|
+| `BACKSTAGE_BACKEND_SECRET` | `BACKEND_SECRET` | Chaîne aléatoire longue pour les clés d’authentification du backend |
 | `BACKSTAGE_POSTGRES_PASSWORD` | `POSTGRES_PASSWORD` | Mot de passe de l’utilisateur `backstage`, par exemple `openssl rand -base64 36` |
 | `BACKSTAGE_POSTGRES_ADMIN_PASSWORD` | `admin-password` | Mot de passe distinct du superutilisateur PostgreSQL |
 | `BACKSTAGE_GITHUB_TOKEN` | `GITHUB_TOKEN` | PAT classic GitHub avec scope `repo` |
@@ -46,7 +47,7 @@ sync-wave -1  backstage-doppler  → Namespace backstage + DopplerSecret
 sync-wave  0  backstage          → chart officiel 2.12.0 + PostgreSQL/Longhorn
 ```
 
-L’Application principale peut démarrer avant la fin du build GHCR ou la création du Secret ; Kubernetes réessaie automatiquement. Les cinq variables Doppler et l’image doivent néanmoins être prêtes pour obtenir un portail sain.
+L’Application principale peut démarrer avant la fin du build GHCR ou la création du Secret ; Kubernetes réessaie automatiquement. Les six variables Doppler et l’image doivent néanmoins être prêtes pour obtenir un portail sain.
 
 ## 5. Catalogue et authentification
 
@@ -54,8 +55,15 @@ L’Application principale peut démarrer avant la fin du build GHCR ou la créa
 - `BordetNicolas` est associé à l’utilisateur Backstage via son node ID GitHub immuable dans `backstage/examples/org.yaml`.
 - La découverte recherche `/catalog-info.yaml` à la racine des dépôts de `BordetNicolas`, toutes les 30 minutes.
 - Le dépôt `homelab-apps` possède déjà son descripteur racine. Ajouter un `catalog-info.yaml` aux autres dépôts pour les faire apparaître.
+- `backstage/catalog/root.yaml` charge les entités déclaratives complémentaires ; `catalog.readonly` interdit leur enregistrement manuel.
 
-## 6. Vérifications
+## 6. TechDocs
+
+L’image contient `mkdocs-techdocs-core==2.0.0`. Le backend génère la documentation localement, sans socket Docker, puis la stocke dans `/techdocs` sur le PVC Longhorn `backstage-techdocs` de 5 Gi.
+
+L’entité `repo-talosgitops` référence les sources `mkdocs.yml` et `docs/` du dépôt `TalosGitOps`. Le guide complet est dans [`docs/backstage.md`](https://github.com/BordetNicolas/TalosGitOps/blob/main/docs/backstage.md).
+
+## 7. Vérifications
 
 ```bash
 export KUBECONFIG=clusters/talos-02/kubeconfig   # depuis le repo TalosGitOps
@@ -67,6 +75,6 @@ kubectl -n backstage get pods,pvc,ingress,certificate
 curl -sI https://backstage-qa.alexetnico.com | head -1
 ```
 
-Clés attendues du Secret : `AUTH_GITHUB_CLIENT_ID`, `AUTH_GITHUB_CLIENT_SECRET`, `GITHUB_TOKEN`, `POSTGRES_PASSWORD`, `admin-password`.
+Clés attendues du Secret : `AUTH_GITHUB_CLIENT_ID`, `AUTH_GITHUB_CLIENT_SECRET`, `BACKEND_SECRET`, `GITHUB_TOKEN`, `POSTGRES_PASSWORD`, `admin-password`.
 
 En cas d’échec de connexion avec `unable to resolve user identity`, vérifier que le catalogue contient `User/default/bordetnicolas` et l’annotation `github.com/user-id`.

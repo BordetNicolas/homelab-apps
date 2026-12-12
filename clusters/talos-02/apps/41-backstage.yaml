@@ -20,6 +20,11 @@ spec:
     - repoURL: https://github.com/BordetNicolas/homelab-apps.git
       targetRevision: main
       ref: values
+    - repoURL: https://github.com/BordetNicolas/homelab-apps.git
+      targetRevision: main
+      path: clusters/talos-02/manifests/backstage/storage
+      directory:
+        recurse: false
   destination:
     server: https://kubernetes.default.svc
     namespace: backstage
